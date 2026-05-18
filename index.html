@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 모의 면접 — NextPartner</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+  <link rel="stylesheet" href="dist/index.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    html, body { height: 100%; overflow: hidden; }
+    body { display: flex; flex-direction: column; }
+
+    #chat-layout { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+    #chat-messages { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #e5e5e5 transparent; }
+    #chat-messages::-webkit-scrollbar { width: 4px; }
+    #chat-messages::-webkit-scrollbar-track { background: transparent; }
+    #chat-messages::-webkit-scrollbar-thumb { background: #e5e5e5; border-radius: 4px; }
+
+    @keyframes msg-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .msg-in { animation: msg-in 0.22s ease-out; }
+
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30%            { transform: translateY(-5px); opacity: 1; }
+    }
+    .td { width:8px; height:8px; border-radius:50%; background:#999; display:inline-block; animation:bounce 1.4s infinite; }
+    .td:nth-child(2) { animation-delay: .2s; }
+    .td:nth-child(3) { animation-delay: .4s; }
+
+    /* np-textarea 의 min-height:120px를 입력창에서 재정의 */
+    #user-input { min-height: 56px !important; max-height: 140px; resize: none; }
+
+    /* Toast: 모바일에서 하단 내비 위에 표시 */
+    .np-toast-wrap { bottom: 80px; }
+    @media (min-width: 768px) { .np-toast-wrap { bottom: 32px; } }
+  </style>
+</head>
+<body class="font-base text-neutral-900 bg-neutral-50">
+
+<!-- ══════════════════════════════════════════
+     헤더
+══════════════════════════════════════════ -->
+<header class="np-header sticky top-0 z-50" style="flex-shrink:0;">
+  <!-- 모바일 헤더 (DS: Mobile — Logged In) -->
+  <div class="px-4 flex items-center h-14 gap-3 md:hidden">
+    <a href="#" class="flex items-center gap-2 shrink-0">
+      <img src="img/symbol.png" width="28" height="28" alt="NextPartner" />
+      <span class="text-lg font-bold text-neutral-900 tracking-tight">NextPartner</span>
+    </a>
+    <span class="np-badge np-badge-warning">구직자</span>
+    <div class="ml-auto flex items-center gap-2">
+      <div class="w-8 h-8 rounded-full bg-primary-100 overflow-hidden shrink-0">
+        <img src="https://i.pravatar.cc/32?img=12" alt="프로필" class="w-full h-full object-cover" />
+      </div>
+      <span class="text-sm text-neutral-600">양인희님</span>
+      <button class="flex items-center justify-center w-10 h-10 text-neutral-400 rounded-button hover:bg-neutral-50 hover:text-neutral-800 transition-colors" aria-label="로그아웃">
+        <i data-lucide="log-out" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
+  <!-- 데스크탑 헤더 (DS: Desktop — Logged In) -->
+  <div class="np-header-inner hidden md:flex">
+    <div class="flex items-center gap-2 shrink-0">
+      <a href="#" class="flex items-center gap-2">
+        <img src="img/symbol.png" width="32" height="32" alt="NextPartner" />
+        <span class="text-2xl font-bold text-neutral-900 tracking-tight">NextPartner</span>
+      </a>
+      <span class="np-badge np-badge-warning">구직자</span>
+    </div>
+    <nav class="np-header-nav">
+      <button class="np-btn np-btn-primary np-btn-md">이력서·자기소개서</button>
+      <button class="np-btn np-btn-primary np-btn-md">인재풀 등록</button>
+      <a class="np-nav-link" href="#">일자리</a>
+      <a class="np-nav-link" href="#">프로젝트</a>
+      <a class="np-nav-link active" href="#">박람회</a>
+    </nav>
+    <div class="np-header-actions">
+      <div class="flex items-center gap-2">
+        <span class="text-base text-neutral-600">양인희님</span>
+      </div>
+      <button class="flex items-center justify-center w-10 h-10 text-neutral-400 rounded-button hover:bg-neutral-50 hover:text-neutral-800 transition-colors" aria-label="로그아웃">
+        <i data-lucide="log-out" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
+</header>
+
+
+<!-- ══════════════════════════════════════════
+     채팅 레이아웃
+══════════════════════════════════════════ -->
+<div id="chat-layout">
+
+  <!-- 메시지 영역 -->
+  <div id="chat-messages" class="bg-neutral-50">
+    <div id="msg-inner" class="w-full max-w-2xl mx-auto px-4 md:px-6 py-6 flex flex-col gap-5">
+      <!-- JS가 메시지를 여기에 추가 -->
+    </div>
+    <div id="scroll-anchor"></div>
+  </div>
+
+  <!-- 입력 바 -->
+  <div id="input-bar" class="bg-neutral-0 border-t border-neutral-200" style="flex-shrink:0;">
+    <!-- pb-[76px]: 모바일 하단 내비(약 60px) + 여유 공간 -->
+    <div class="w-full max-w-2xl mx-auto px-4 md:px-6 py-3 pb-[76px] md:pb-3">
+      <div class="flex gap-3 items-end">
+        <textarea
+          id="user-input"
+          class="np-textarea flex-1"
+          placeholder="답변을 입력하세요..."
+          rows="2"
+          disabled
+        ></textarea>
+        <button id="send-btn"
+                class="np-btn-icon np-btn-icon-lg np-btn-icon-primary shrink-0"
+                onclick="sendMessage()"
+                disabled
+                aria-label="전송">
+          <i data-lucide="send" style="width:22px;height:22px;"></i>
+        </button>
+      </div>
+      <p class="hidden md:block text-sm text-neutral-400 mt-2">Enter로 전송 · Shift+Enter로 줄바꿈</p>
+    </div>
+  </div>
+
+</div><!-- /chat-layout -->
+
+
+<!-- ══════════════════════════════════════════
+     하단 내비게이션 (모바일)
+══════════════════════════════════════════ -->
+<nav class="np-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-50">
+  <button class="np-bottom-nav-item">
+    <i data-lucide="home" style="width:24px;height:24px;"></i>
+    <span class="np-bottom-nav-label">홈</span>
+  </button>
+  <button class="np-bottom-nav-item">
+    <i data-lucide="briefcase" style="width:24px;height:24px;"></i>
+    <span class="np-bottom-nav-label">채용</span>
+  </button>
+  <button class="np-bottom-nav-item active">
+    <i data-lucide="mic" style="width:24px;height:24px;"></i>
+    <span class="np-bottom-nav-label">AI 면접</span>
+  </button>
+  <button class="np-bottom-nav-item">
+    <i data-lucide="user" style="width:24px;height:24px;"></i>
+    <span class="np-bottom-nav-label">내 정보</span>
+  </button>
+</nav>
+
+<!-- 토스트 -->
+<div class="np-toast-wrap" id="toast-wrap"></div>
+
+
+<script>
+// ════════════════════════════════════════════
+// 데이터
+// ════════════════════════════════════════════
+const USER = { name: '양인희', targetJob: '' };
+
+const ALL_QUESTIONS = [
+  {
+    id: 1, type: 'fit', category: '직무 적합도', badgeClass: 'np-badge-info',
+    question: '이전 직장에서 담당하셨던 주요 업무를 설명해주세요. 그 업무에서 가장 중요하게 생각했던 것은 무엇인가요?',
+    hint: '맡았던 역할과 책임을 구체적으로 이야기하고, 특히 신경 썼던 부분을 설명해보세요.'
+  },
+  {
+    id: 2, type: 'verify', category: '경험 검증', badgeClass: 'np-badge-success',
+    question: '지금까지 일하면서 가장 보람을 느꼈던 경험을 이야기해주세요. 그 이유도 함께 말씀해 주세요.',
+    hint: '상황 → 내 역할 → 내가 한 일 → 결과 순으로 이야기하면 좋아요.'
+  },
+  {
+    id: 3, type: 'fit', category: '직무 적합도', badgeClass: 'np-badge-info',
+    question: '본인이 갖고 계신 가장 중요한 업무 능력은 무엇이라고 생각하시나요? 그 능력을 실제로 발휘한 경험을 이야기해주세요.',
+    hint: '업무 능력을 구체적으로 표현하고, 실제 업무에서 어떻게 활용했는지 예시를 들어 설명해보세요.'
+  },
+  {
+    id: 4, type: 'response', category: '상황 대응', badgeClass: 'np-badge-warning',
+    question: '마감 기한이 촉박한 상황에서 업무를 처리한 경험을 이야기해주세요. 어떻게 우선순위를 정하셨나요?',
+    hint: '압박감 속에서 어떻게 침착하게 판단하고 행동했는지를 중심으로 이야기해보세요.'
+  },
+  {
+    id: 5, type: 'character', category: '인성·협업', badgeClass: 'np-badge-primary',
+    question: '팀 내에서 의견 충돌이 있었을 때 어떻게 해결하셨나요? 구체적인 상황을 예로 들어 이야기해주세요.',
+    hint: '상대방의 입장을 이해하려는 노력과, 함께 협력하여 해결한 과정을 중심으로 이야기해보세요.'
+  },
+  {
+    id: 6, type: 'fit', category: '직무 적합도', badgeClass: 'np-badge-info',
+    question: '지원하신 직무에서 본인이 가장 자신 있는 역할은 무엇인가요? 왜 그 역할에 자신 있으신지 설명해주세요.',
+    hint: '지원하는 직무의 특성과 본인의 강점을 연결해서 설명해보세요.'
+  },
+  {
+    id: 7, type: 'verify', category: '경험 검증', badgeClass: 'np-badge-success',
+    question: '어려운 상황에서 본인만의 방식으로 문제를 해결한 경험이 있으신가요? 어떻게 해결하셨나요?',
+    hint: '문제가 무엇이었는지, 왜 어려웠는지, 어떤 방법으로 해결했는지를 구체적으로 이야기해보세요.'
+  },
+  {
+    id: 8, type: 'character', category: '인성·협업', badgeClass: 'np-badge-primary',
+    question: '함께 일하기 어려웠던 동료를 만났을 때 어떻게 대처하셨나요? 그 경험에서 무엇을 배우셨나요?',
+    hint: '상대방을 이해하려는 노력과 관계 개선을 위해 어떤 행동을 했는지 이야기해보세요.'
+  },
+  {
+    id: 9, type: 'response', category: '상황 대응', badgeClass: 'np-badge-warning',
+    question: '예상치 못한 문제가 갑자기 생겼을 때 어떻게 대처하셨나요? 그 상황에서 어떤 판단을 하셨는지 이야기해주세요.',
+    hint: '어떤 상황이었는지, 어떤 선택지가 있었는지, 왜 그 방법을 선택했는지 설명해보세요.'
+  },
+  {
+    id: 10, type: 'verify', category: '경험 검증', badgeClass: 'np-badge-success',
+    question: '새로운 기술이나 업무 방식을 배웠던 경험을 이야기해주세요. 어떻게 익히셨나요?',
+    hint: '무엇을 배웠는지, 어떤 방법으로 배웠는지, 배운 후 어떻게 활용했는지를 이야기해보세요.'
+  }
+];
+
+// ════════════════════════════════════════════
+// 상태
+// ════════════════════════════════════════════
+let chatState  = 'init';  // init | job_input | type_select | answering | complete
+let activeQs   = [];
+let currentIdx = 0;
+let answers    = {};
+let usedQIds   = new Set();
+
+// ════════════════════════════════════════════
+// DOM 참조
+// ════════════════════════════════════════════
+const msgInner     = document.getElementById('msg-inner');
+const scrollAnchor = document.getElementById('scroll-anchor');
+const userInput    = document.getElementById('user-input');
+const sendBtn      = document.getElementById('send-btn');
+
+// ════════════════════════════════════════════
+// 유틸
+// ════════════════════════════════════════════
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function scrollBottom() {
+  requestAnimationFrame(function() {
+    scrollAnchor.scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+function setInput(enabled) {
+  userInput.disabled = !enabled;
+  sendBtn.disabled   = !enabled;
+  if (enabled) userInput.focus();
+}
+
+function updateProgress() {}
+
+function showToast(msg) {
+  var w = document.getElementById('toast-wrap');
+  var t = document.createElement('div');
+  t.className = 'np-toast';
+  t.innerHTML =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
+    '<span>' + esc(msg) + '</span>';
+  w.appendChild(t);
+  setTimeout(function() {
+    t.style.animation = 'np-toast-out 0.3s ease-out forwards';
+    setTimeout(function() { t.remove(); }, 300);
+  }, 2500);
+}
+
+// ════════════════════════════════════════════
+// 메시지 렌더러
+// ════════════════════════════════════════════
+var AI_AVATAR =
+  '<div class="w-10 h-10 rounded-full bg-primary-500 flex items-center justify-center shrink-0" style="margin-top:2px;">' +
+    '<svg width="20" height="20" viewBox="0 0 32 32" fill="none">' +
+      '<path d="M16 2L28.7 9.5V24.5L16 32L3.3 24.5V9.5L16 2Z" fill="white"/>' +
+      '<path d="M11 10h2.5l5 12H16l-1.2-3H10l-1.2 3H6.5L11 10Zm2.8 7-1.8-4.5L10.2 17h3.6Z" fill="#ff7f65"/>' +
+    '</svg>' +
+  '</div>';
+
+function addTyping() {
+  var el = document.createElement('div');
+  el.id = 'typing';
+  el.className = 'flex items-start gap-3 msg-in';
+  el.innerHTML = AI_AVATAR +
+    '<div class="bg-neutral-0 border border-neutral-200 rounded-card px-5 py-4 flex gap-2 items-center">' +
+    '<span class="td"></span><span class="td"></span><span class="td"></span></div>';
+  msgInner.appendChild(el);
+  scrollBottom();
+}
+
+function removeTyping() {
+  var el = document.getElementById('typing');
+  if (el) el.remove();
+}
+
+function addAI(html) {
+  var el = document.createElement('div');
+  el.className = 'flex items-start gap-3 msg-in';
+  el.innerHTML = AI_AVATAR +
+    '<div class="flex-1 min-w-0">' +
+      '<div class="bg-neutral-0 border border-neutral-200 rounded-card p-4 md:p-5">' + html + '</div>' +
+    '</div>';
+  msgInner.appendChild(el);
+  scrollBottom();
+  return el;
+}
+
+function addUser(text) {
+  var el = document.createElement('div');
+  el.className = 'flex justify-end msg-in';
+  el.innerHTML =
+    '<div class="bg-primary-500 text-neutral-0 rounded-card p-4 md:p-5" style="max-width:85%;">' +
+    '<p class="text-lg leading-relaxed">' + esc(text) + '</p></div>';
+  msgInner.appendChild(el);
+  scrollBottom();
+}
+
+// AI가 타이핑 후 말하는 함수 (Promise)
+function aiSay(html, delay) {
+  delay = delay || 900;
+  return new Promise(function(resolve) {
+    addTyping();
+    setTimeout(function() {
+      removeTyping();
+      resolve(addAI(html));
+    }, delay);
+  });
+}
+
+// ════════════════════════════════════════════
+// 대화 흐름
+// ════════════════════════════════════════════
+async function startConversation() {
+  setInput(false);
+
+  await aiSay(
+    '<p class="text-lg text-neutral-900 leading-relaxed">' +
+    '안녕하세요, <strong>' + esc(USER.name) + '님</strong>! 반갑습니다. 😊<br>' +
+    '저는 AI 면접관이에요. 함께 면접을 연습해 볼게요.</p>', 700);
+
+  await aiSay(
+    '<p class="text-lg text-neutral-900 font-medium mb-2">이번 세션에서 연습하실 <strong>지원 직무</strong>를 입력해 주세요.</p>' +
+    '<p class="text-base text-neutral-500">예: 영업사원, 사무직, 요리사, 간호조무사, 경비원</p>', 900);
+
+  chatState = 'job_input';
+  setInput(true);
+  userInput.placeholder = '지원하실 직무를 입력하세요... (예: 영업사원)';
+}
+
+async function continueAfterJobInput() {
+  await aiSay(
+    '<p class="text-base font-semibold text-neutral-500 mb-3">아래 정보를 바탕으로 질문을 드릴게요.</p>' +
+    '<div class="flex flex-col">' +
+      '<div class="flex gap-3 py-2.5 border-b border-neutral-100"><span class="text-base text-neutral-400 w-20 shrink-0">이름</span><span class="text-lg font-medium text-neutral-900">' + esc(USER.name) + '</span></div>' +
+      '<div class="flex gap-3 py-2.5"><span class="text-base text-neutral-400 w-20 shrink-0">지원 직무</span><span class="text-lg font-medium text-primary-500">' + esc(USER.targetJob) + '</span></div>' +
+    '</div>', 900);
+
+  await aiSay(
+    '<p class="text-lg text-neutral-900 font-medium mb-4">어떤 유형의 질문으로 연습하시겠어요?</p>' +
+    '<div class="flex flex-col gap-2" id="type-btns">' +
+      '<button class="np-btn np-btn-md np-btn-primary" onclick="selectType(\'all\',\'전체 질문으로 연습할게요\')">1. 전체</button>' +
+      '<button class="np-btn np-btn-md np-btn-grey-stroke" onclick="selectType(\'fit\',\'직무 적합도 질문으로 연습할게요\')">2. 직무 적합도</button>' +
+      '<button class="np-btn np-btn-md np-btn-grey-stroke" onclick="selectType(\'verify\',\'경험 검증 질문으로 연습할게요\')">3. 경험 검증</button>' +
+      '<button class="np-btn np-btn-md np-btn-grey-stroke" onclick="selectType(\'character\',\'인성·협업 질문으로 연습할게요\')">4. 인성·협업</button>' +
+      '<button class="np-btn np-btn-md np-btn-grey-stroke" onclick="selectType(\'response\',\'상황 대응 질문으로 연습할게요\')">5. 상황 대응</button>' +
+    '</div>', 1000);
+
+  chatState = 'type_select';
+}
+
+async function selectType(type, userText) {
+  var btnWrap = document.getElementById('type-btns');
+  if (btnWrap) btnWrap.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
+
+  addUser(userText);
+
+  activeQs   = type === 'all' ? ALL_QUESTIONS.slice() : ALL_QUESTIONS.filter(function(q) { return q.type === type; });
+  currentIdx = 0;
+  answers    = {};
+  usedQIds   = new Set(activeQs.map(function(q) { return q.id; }));
+  chatState  = 'answering';
+
+  await aiSay(
+    '<p class="text-lg text-neutral-900 leading-relaxed">' +
+    '알겠어요! <strong>' + activeQs.length + '개 질문</strong>을 준비했어요.<br>' +
+    '천천히 생각하며 답변해 주세요. 짧아도 괜찮아요. 😊</p>', 900);
+
+  updateProgress();
+  await askQuestion();
+}
+
+async function askQuestion() {
+  var q     = activeQs[currentIdx];
+  var num   = currentIdx + 1;
+  var total = activeQs.length;
+
+  updateProgress();
+
+  await aiSay(
+    '<div class="flex items-center gap-2 mb-3">' +
+      '<span class="np-badge ' + q.badgeClass + '">' + esc(q.category) + '</span>' +
+      '<span class="text-base text-neutral-500 font-medium">' + num + ' / ' + total + '</span>' +
+    '</div>' +
+    '<p class="text-lg text-neutral-900 leading-relaxed font-medium mb-4">' + esc(q.question) + '</p>' +
+    '<div class="bg-neutral-50 rounded-card px-4 py-3 mb-4 flex items-start gap-2">' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ff9800" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' +
+      '<p class="text-base text-neutral-600 leading-relaxed">' + esc(q.hint) + '</p>' +
+    '</div>' +
+    '<div class="flex gap-2 flex-wrap">' +
+      '<button class="np-btn np-btn-sm np-btn-ghost skip-btn" onclick="skipQuestion()">건너뛰기</button>' +
+      '<button class="np-btn np-btn-sm np-btn-grey-stroke regen-btn" onclick="regenerateQuestion()">' +
+        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.5"/></svg>' +
+        '다른 질문으로' +
+      '</button>' +
+    '</div>',
+    950);
+
+  setInput(true);
+  userInput.placeholder = num + '번 질문에 답변을 입력하세요...';
+}
+
+async function skipQuestion() {
+  setInput(false);
+  disableSkipBtns();
+  addUser('이 질문은 건너뛸게요');
+  await aiSay('<p class="text-lg text-neutral-900">괜찮아요! 다음 질문으로 넘어갈게요.</p>', 700);
+  currentIdx++;
+  await advanceQuestion();
+}
+
+async function regenerateQuestion() {
+  setInput(false);
+  disableSkipBtns();
+  addUser('다른 질문으로 바꿔주세요');
+
+  var currentQ   = activeQs[currentIdx];
+  var sameType   = ALL_QUESTIONS.filter(function(q) { return q.type === currentQ.type && !usedQIds.has(q.id); });
+  var anyType    = ALL_QUESTIONS.filter(function(q) { return !usedQIds.has(q.id); });
+  var candidates = sameType.length > 0 ? sameType : anyType;
+
+  if (candidates.length === 0) {
+    await aiSay('<p class="text-lg text-neutral-900">준비된 질문을 모두 사용했어요. 같은 질문으로 계속 연습해 볼게요!</p>', 700);
+  } else {
+    var newQ = candidates[Math.floor(Math.random() * candidates.length)];
+    usedQIds.add(newQ.id);
+    activeQs[currentIdx] = newQ;
+    await aiSay('<p class="text-lg text-neutral-900">질문을 바꿔드릴게요! 😊</p>', 700);
+  }
+
+  await askQuestion();
+}
+
+async function sendMessage() {
+  var text = userInput.value.trim();
+  if (!text) return;
+
+  if (chatState === 'job_input') {
+    USER.targetJob = text;
+    setInput(false);
+    userInput.value = '';
+    userInput.style.height = 'auto';
+    addUser(text);
+    await continueAfterJobInput();
+    return;
+  }
+
+  if (chatState !== 'answering') return;
+
+  setInput(false);
+  userInput.value = '';
+  userInput.style.height = 'auto';
+  disableSkipBtns();
+
+  answers[currentIdx] = text;
+  addUser(text);
+
+  var fb = genFeedback(activeQs[currentIdx], text);
+  await aiSay(
+    '<div class="flex items-center gap-2 mb-2">' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
+      '<span class="text-base font-bold text-success-500">답변 감사해요!</span>' +
+    '</div>' +
+    '<p class="text-base text-neutral-700 leading-relaxed">' + esc(fb) + '</p>', 1000);
+
+  currentIdx++;
+  updateProgress();
+  await advanceQuestion();
+}
+
+async function advanceQuestion() {
+  if (currentIdx < activeQs.length) {
+    var rem = activeQs.length - currentIdx;
+    await aiSay(
+      '<p class="text-lg text-neutral-900">다음 질문으로 넘어갈게요. 남은 질문 <strong>' + rem + '개</strong>예요.</p>', 650);
+    await askQuestion();
+  } else {
+    await showResults();
+  }
+}
+
+// ════════════════════════════════════════════
+// 결과
+// ════════════════════════════════════════════
+async function showResults() {
+  chatState = 'complete';
+  setInput(false);
+  userInput.placeholder = '면접이 완료되었습니다.';
+
+  var total = activeQs.length;
+  var done  = Object.values(answers).filter(function(a) { return a && a.trim(); }).length;
+
+
+  await aiSay(
+    '<p class="text-2xl font-bold text-neutral-900 mb-1">면접 연습이 끝났어요! 🎉</p>' +
+    '<p class="text-lg text-neutral-600">' + total + '개 질문 중 <strong class="text-neutral-900">' + done + '개</strong> 답변 완료하셨어요.</p>',
+    800);
+
+  await aiSay(
+    '<p class="text-base font-bold text-neutral-900 mb-3">전체 답변 경향 요약</p>' +
+    '<p class="text-base text-neutral-700 leading-relaxed">' + esc(genOverall(done, total)) + '</p>',
+    1200);
+
+  // 질문별 피드백
+  var html = '<p class="text-base font-bold text-neutral-900 mb-4">질문별 피드백</p><div class="flex flex-col gap-5">';
+  activeQs.forEach(function(q, i) {
+    var ans = answers[i] || '';
+    var fb  = ans.trim() ? genFeedback(q, ans) : null;
+    var isLast = i === activeQs.length - 1;
+    html +=
+      '<div class="' + (isLast ? '' : 'pb-5 border-b border-neutral-100') + '">' +
+        '<div class="flex items-center gap-2 mb-2">' +
+          '<span class="np-badge ' + q.badgeClass + '">' + esc(q.category) + '</span>' +
+          '<span class="text-base text-neutral-500 font-medium">' + (i + 1) + '번</span>' +
+          (!ans.trim() ? '<span class="np-badge np-badge-neutral">건너뜀</span>' : '') +
+        '</div>' +
+        '<p class="text-base text-neutral-800 leading-relaxed mb-2">' + esc(q.question) + '</p>' +
+        (ans.trim()
+          ? '<div class="bg-neutral-50 rounded-card px-3 py-2 mb-2"><p class="text-base text-neutral-600 leading-relaxed">' + esc(ans) + '</p></div>' +
+            '<p class="text-base text-primary-500 leading-relaxed">' + esc(fb) + '</p>'
+          : '<p class="text-base text-neutral-400">답변 없음 — 다시 연습하기에서 이어서 입력할 수 있어요.</p>') +
+      '</div>';
+  });
+  html += '</div>';
+  await aiSay(html, 1000);
+
+  await aiSay(
+    '<p class="text-lg text-neutral-900 mb-5">수고하셨어요! 오늘 연습한 내용을 바탕으로 실제 면접에서도 자신감 있게 이야기해 보세요. 💪</p>' +
+    '<div class="flex flex-col gap-3">' +
+      '<button class="np-btn np-btn-primary np-btn-lg w-full" onclick="saveResult()">' +
+        '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
+        '결과 저장하기' +
+      '</button>' +
+      '<button class="np-btn np-btn-secondary np-btn-lg w-full" onclick="restartInterview()">' +
+        '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.5"/></svg>' +
+        '다시 연습하기' +
+      '</button>' +
+    '</div>', 800);
+}
+
+// ════════════════════════════════════════════
+// 액션
+// ════════════════════════════════════════════
+function saveResult() { showToast('결과가 저장되었습니다.'); }
+
+async function restartInterview() {
+  msgInner.innerHTML = '';
+  chatState      = 'init';
+  activeQs       = [];
+  currentIdx     = 0;
+  answers        = {};
+  USER.targetJob = '';
+  usedQIds       = new Set();
+  userInput.value = '';
+  userInput.style.height = 'auto';
+  startConversation();
+}
+
+function disableSkipBtns() {
+  msgInner.querySelectorAll('.skip-btn, .regen-btn').forEach(function(b) {
+    b.disabled = true;
+    b.style.display = 'none';
+  });
+}
+
+// ════════════════════════════════════════════
+// Mock AI 분석
+// ════════════════════════════════════════════
+function genFeedback(q, answer) {
+  var len  = answer.trim().length;
+  var tips = {
+    fit:       '직무 적합도 질문에는 담당 업무의 범위와 책임, 핵심 성과를 함께 이야기해 주세요.',
+    verify:    '경험 검증 질문에는 상황 → 내 역할 → 행동 → 결과 순으로 말하면 더욱 명확하게 전달돼요.',
+    character: '인성·협업 질문에는 상대방을 이해하려는 노력과 협력 과정을 구체적으로 이야기해 주세요.',
+    response:  '상황 대응 질문에는 어떤 판단을 했는지, 왜 그런 결정을 내렸는지도 함께 설명해 주세요.'
+  };
+  var tip = tips[q.type] || '';
+  if (len < 40)  return '조금 더 구체적으로 이야기해 보시면 좋겠어요. ' + tip;
+  if (len < 120) return '좋은 내용이에요! ' + tip + ' 예시를 하나 더 추가하면 더욱 설득력이 높아질 거예요.';
+  return '충분히 상세한 답변이에요. ' + tip + ' 실제 면접에서도 이렇게 자신감 있게 이야기해 보세요.';
+}
+
+function genOverall(done, total) {
+  var r    = total > 0 ? done / total : 0;
+  var name = USER.name;
+  if (r === 1)  return name + '님은 모든 ' + total + '개 질문에 성실하게 답변하셨어요. 본인의 경험을 중심으로 구체적으로 이야기하신 점이 인상적이에요. 실제 면접에서는 구체적인 숫자와 성과를 함께 이야기하면 더욱 설득력이 높아질 거예요.';
+  if (r >= 0.5) return done + '개 질문에 답변하셨어요. 답변하신 내용에서 풍부한 현장 경험이 느껴졌어요. 건너뛰신 질문들도 다시 연습해 보시면 더욱 도움이 될 거예요.';
+  if (done > 0) return name + '님, ' + done + '개 답변을 완성하셨어요. 나머지 질문들도 천천히 도전해 보세요. 짧은 답변도 괜찮으니 생각나는 대로 적어보시는 게 중요해요.';
+  return name + '님, 아직 답변하신 질문이 없어요. 다시 연습하기를 눌러 천천히 도전해 보세요.';
+}
+
+// ════════════════════════════════════════════
+// 이벤트
+// ════════════════════════════════════════════
+
+// Enter 전송, Shift+Enter 줄바꿈
+userInput.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!this.disabled) sendMessage();
+  }
+});
+
+// textarea 자동 높이
+userInput.addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 140) + 'px';
+});
+
+// ════════════════════════════════════════════
+// 시작
+// ════════════════════════════════════════════
+lucide.createIcons({ nameAttr: 'data-lucide' });
+startConversation();
+</script>
+
+</body>
+</html>
